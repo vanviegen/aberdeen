@@ -71,7 +71,8 @@
     "build:tests": "bun build tests/helpers.ts tests/fakedom.ts --sourcemap --target bun --external 'aberdeen' --outdir dist/tests/",
     "build:skill": "bash scripts/build-skill.sh",
     "test": "bun test --bail",
-    "prepack": "bun test && bun run build"
+    "prepack": "bun test && bun run build",
+    "postpublish": "git update-ref refs/tps/deployed HEAD"
   },
   "type": "module",
   "types": "dist/src/aberdeen.d.ts"

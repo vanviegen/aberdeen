@@ -9,7 +9,7 @@ RUN npm install -g bun@1 serve@14
 RUN echo 'node ALL=(ALL) NOPASSWD:ALL' >/etc/sudoers.d/node
 
 LABEL tps.cache="/home/node/.bun/install/cache /home/node/.npm"
-LABEL tps.service.test="bun install && bun test"
+LABEL tps.check="bun install --frozen-lockfile && bun test"
 
 USER node
 WORKDIR /work
