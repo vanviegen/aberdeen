@@ -2,6 +2,10 @@
   "name": "aberdeen",
   "version": "1.23.1",
   "author": "Frank van Viegen",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vanviegen/aberdeen.git"
+  },
   "main": "dist/src/aberdeen.js",
   "devDependencies": {
     "@biomejs/biome": "^1.9.4",
@@ -71,8 +75,7 @@
     "build:tests": "bun build tests/helpers.ts tests/fakedom.ts --sourcemap --target bun --external 'aberdeen' --outdir dist/tests/",
     "build:skill": "bash scripts/build-skill.sh",
     "test": "bun test --bail",
-    "prepack": "bun test && bun run build",
-    "postpublish": "git update-ref refs/tps/deployed HEAD"
+    "prepack": "bun test && bun run build"
   },
   "type": "module",
   "types": "dist/src/aberdeen.d.ts"

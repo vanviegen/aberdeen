@@ -9,7 +9,9 @@ RUN npm install -g bun@1 serve@14
 RUN echo 'node ALL=(ALL) NOPASSWD:ALL' >/etc/sudoers.d/node
 
 LABEL tps.cache="/home/node/.bun/install/cache /home/node/.npm"
-LABEL tps.check="bun install --frozen-lockfile && bun test"
+LABEL tps.test="bun install --frozen-lockfile && bun test"
+# Pushing is the release: GitHub Actions publishes to npm what is pushed.
+LABEL tps.deploy="git push origin HEAD:main"
 
 USER node
 WORKDIR /work
