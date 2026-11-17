@@ -358,13 +358,14 @@ abstract class ContentScope extends Scope {
 	delete(/* ignore observer argument */) {
 		// Run cleaners in reverse (LIFO) order. Child scopes live here too, so a nested scope that
 		// shares our element gets to undo its (more recent) side-effects before we undo ours below.
+		// Each one leaves the list before it runs: a cleaner may (through `runQueue`) get this very
+		// scope deleted again, which must then only run the cleaners still to go.
 		const cleaners = this.cleaners;
-		for (let i = cleaners.length - 1; i >= 0; i--) {
-			const cleaner = cleaners[i];
+		let cleaner;
+		while ((cleaner = cleaners.pop())) {
 			if (typeof cleaner === "function") cleaner();
 			else cleaner.delete(this); // pass in observer argument, in case `cleaner` is a `Set`
 		}
-		this.cleaners.length = 0;
 
 		// Undo the side-effects we applied to our own element, in reverse (LIFO) order so the original
 		// pre-scope value is restored. Only do this when our element survives the teardown; if it's

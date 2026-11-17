@@ -1,5 +1,10 @@
 # Changelog
 
+### 1.23.2 (2026-11-17)
+
+**Fixed:**
+- A `clean` function that (through `runQueue`) gets its own scope deleted again, by changing state an ancestor scope observes, no longer runs the cleaners a second time or crashes with `Cannot read properties of undefined (reading 'delete')`.
+
 ### 1.23.1 (2026-09-17)
 
 **Fixed:**
