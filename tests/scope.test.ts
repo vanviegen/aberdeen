@@ -337,3 +337,12 @@ test('scopes re-run by runQueue() from inside a peek still subscribe', async () 
   assertBody(`p{"two"}`);
   expect(renders).toEqual(3);
 });
+
+test('calls render functions without a `this`', async () => {
+  const thises: any[] = [];
+  function f(this: any) { thises.push(this); return 1; }
+  A('div', f);
+  A.derive(f);
+  A.onEach([1], f, f);
+  expect(thises).toStrictEqual([undefined, undefined, undefined, undefined]);
+});

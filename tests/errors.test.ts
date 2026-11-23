@@ -147,3 +147,18 @@ test('Errors when using Map as onEach sort key', async () => {
         await passTime();
     });
 });
+
+test('Error handling - keeps updating after an error applying a proxied property', async () => {
+    // Assigning a boolean to `style` throws in our fake DOM.
+    const $style = A.proxy<any>(null);
+    const $other = A.proxy('a');
+    A('p style=', $style);
+    A('i text=', $other);
+    await captureOnError('cannot be emulated', async () => {
+        $style.value = true;
+        await passTime();
+    }, false);
+    $other.value = 'b';
+    await passTime();
+    assertBody(`p i{"b"}`);
+});

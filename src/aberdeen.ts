@@ -502,7 +502,7 @@ class RegularScope extends ChainedScope {
 		currentScope = this;
 		dev?.render(this);
 		try {
-			this.renderer();
+			(0, this.renderer)(); // without `this`, which would expose the scope (and its element)
 		} catch (e) {
 			// Throw the error async, so the rest of the rendering can continue
 			handleError(e, true);
@@ -646,7 +646,7 @@ class ResultScope<T> extends ChainedScope {
 		const savedScope = currentScope;
 		currentScope = this;
 		try {
-			this.result.value = this.renderer();
+			this.result.value = (0, this.renderer)();
 		} catch (e) {
 			// Throw the error async, so the rest of the rendering can continue
 			handleError(e, true);
@@ -673,7 +673,11 @@ class SetArgScope extends ChainedScope {
 	redraw() {
 		const savedScope = currentScope;
 		currentScope = this;
-		applyArg(this.el, this.key, this.target.value);
+		try {
+			applyArg(this.el, this.key, this.target.value);
+		} catch (e) {
+			handleError(e, false);
+		}
 		currentScope = savedScope;
 	}
 }
@@ -948,7 +952,7 @@ class OnEachItemScope extends ContentScope {
 			// We're not adding `this` to the `sortedSet` (yet), as that may not be needed,
 			// in case no nodes are created. We'll do it just-in-time in `getPrecedingNode`.
 
-			if (sortKey != null) this.parent.renderer(value, itemIndex);
+			if (sortKey != null) (0, this.parent.renderer)(value, itemIndex);
 		} catch (e) {
 			handleError(e, sortKey != null);
 		}
@@ -1033,8 +1037,9 @@ class SortKeyScope extends ContentScope {
 		const savedScope = currentScope;
 		currentScope = this;
 		dev?.render(this);
+		const makeSortKey = this.item.parent.makeSortKey!;
 		try {
-			return normalizeSortKey(this.item.parent.makeSortKey!(value, itemIndex));
+			return normalizeSortKey(makeSortKey(value, itemIndex));
 		} finally {
 			currentScope = savedScope;
 		}
@@ -2525,6 +2530,9 @@ function applyBind(el: HTMLInputElement, target: any) {
 }
 
 const RICH_PATTERN = /\*\*(.+?)\*\*|\*(.+?)\*|`(.+?)`|\[(.+?)\]\((.+?)\)/g;
+// Link URLs `rich` text may hold: http(s), mailto and relative ones (no colon before any `/?#`), so
+// no `javascript:` or `data:`. Anything that merely looks like another scheme (`java\tscript:`) fails.
+const RICH_URL = /^(https?:|mailto:|[^:]*([/?#]|$))/i;
 
 const SPECIAL_PROPS: { [key: string]: (el: Element, value: any) => void } = {
 	create: (el: Element, value: any) => {
@@ -2591,7 +2599,7 @@ const SPECIAL_PROPS: { [key: string]: (el: Element, value: any) => void } = {
 			} else {
 				const a = document.createElement("a");
 				a.textContent = match[4];
-				a.href = match[5];
+				if (RICH_URL.test(match[5])) a.href = match[5];
 				node = a;
 			}
 			addNode(el, node);
@@ -2662,7 +2670,7 @@ export function disableCreateDestroy() {
  * - **Two-way data binding:** When the key is `"bind"` a two-way binding between the `.value` property of the given proxied object, and the *current* input element (`<input>`, `<select>` or `<textarea>`) is created. This is often used together with {@link ref}, in order to use properties other than `.value`.
  * - **Text:**: If the key is `"text"`, the value will be appended as a `TextNode` to the *current* element. The same can also be done with the `#` syntax in string arguments, though `text=` allows additional properties to come after in the same string: `A('button text=Hello click=', alert)`.
  * - **Unsafe HTML:** When the key is `"html"`, the value will be added as HTML to the *current* element. This should only be used in exceptional situations. Beware of XSS! Never use this with untrusted user data.
- * - **Rich text:** When the key is `"rich"`, the value is parsed as simple markdown-like syntax and rendered as inline elements. Supports `*italic*`, `**bold**`, `` `code` ``, and `[link text](/path)`. All text content is safely escaped, making it suitable for user data (though links should be validated if untrusted). Example: `A('p rich="Click *here* for **more** info")`.
+ * - **Rich text:** When the key is `"rich"`, the value is parsed as simple markdown-like syntax and rendered as inline elements. Supports `*italic*`, `**bold**`, `` `code` ``, and `[link text](/path)`. All text content is safely escaped, making it suitable for user data. Links only get their URL when it is relative, `http(s):` or `mailto:`, so never a `javascript:` one. Example: `A('p rich="Click *here* for **more** info")`.
  * 
  * ### CSS shortcuts
  * For conciseness, Aberdeen supports some CSS shortcuts when setting CSS properties.

@@ -1,5 +1,12 @@
 # Changelog
 
+### 1.23.3 (2026-11-23)
+
+**Fixed:**
+- An error while reactively applying a proxied property value (like `A('a href=', $url)`) no longer stops all further reactive updates; it's reported through the error handler like other render errors.
+- `rich` text links only get their URL when it's relative, `http(s):` or `mailto:`, so user-provided text can no longer create `javascript:` links.
+- Render functions (for `A`, `derive`, `onEach` and its sort key) are now called without `this`, instead of with an internal scope object.
+
 ### 1.23.2 (2026-11-17)
 
 **Fixed:**

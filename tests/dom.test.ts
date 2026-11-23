@@ -223,6 +223,11 @@ test('renders rich text with links', async () => {
   assertBody(`p{"Click " a{href->/path "here"} " for more."}`);
 });
 
+test('renders rich text links only with safe URLs', async () => {
+  A('p rich=', '[a](https://x.org/a:b) [b](mailto:x@y.z) [c](?q=a:b) [d](javascript:alert`1`) [e](JavaScript:x) [f](java\tscript:x) [g](data:text/html,x)');
+  assertBody(`p{a{href->https://x.org/a:b "a"} " " a{href->mailto:x@y.z "b"} " " a{href->?q=a:b "c"} " " a{"d"} " " a{"e"} " " a{"f"} " " a{"g"}}`);
+});
+
 test('renders rich text reactively', async () => {
   let data = A.proxy('plain text');
   A.mount(document.body, () => {
