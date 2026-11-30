@@ -138,6 +138,23 @@ test('Error handling - breaks up long update->observe recursions', async () => {
     await captureOnError('recursive', passTime);
 });
 
+test('Error handling - breaks up a scope that writes what it reads', async () => {
+    const $x = A.proxy({n: 0});
+    A(() => { $x.n = $x.n + 1; });
+    await captureOnError('recursive', passTime);
+});
+
+test('Error handling - many sibling scopes causing further work is not recursion', () => {
+    const $q = A.proxy({ q: "" });
+    const $rows = A.proxy(Array.from({ length: 200 }, (_, i) => ({ id: i, name: "n" + i })));
+    const $f = A.map($rows, (r) => r.name.includes($q.q) ? r : undefined);
+    A.onEach($f, () => {}, (r) => r.name);
+    A.runQueue();
+    $q.q = "1";
+    A.runQueue();
+    expect(Object.keys($f).length).toBe(119); // 1, 10-19, 100-199
+});
+
 
 test('Errors when using Map as onEach sort key', async () => {
     const data = A.proxy(new Map([[{ id: 1, name: 'first' }, 42]]));

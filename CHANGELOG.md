@@ -1,8 +1,9 @@
 # Changelog
 
-### 1.23.3 (2026-11-23)
+### 1.23.3 (2026-11-30)
 
 **Fixed:**
+- "Too many recursive updates from observes" is no longer thrown when many sibling scopes each cause further updates in one flush (such as `map` or `partition` over 50+ items depending on a shared value, feeding an `onEach`). It now only trips on actual runaway recursion, like a scope writing what it reads.
 - An error while reactively applying a proxied property value (like `A('a href=', $url)`) no longer stops all further reactive updates; it's reported through the error handler like other render errors.
 - `rich` text links only get their URL when it's relative, `http(s):` or `mailto:`, so user-provided text can no longer create `javascript:` links.
 - Render functions (for `A`, `derive`, `onEach` and its sort key) are now called without `this`, instead of with an internal scope object.

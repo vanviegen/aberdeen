@@ -10,12 +10,13 @@ import type { ReverseSortedSetPointer } from "./helpers/reverseSortedSet.js";
 interface QueueRunner {
 	prio: number; // Higher values have higher priority
 	queueRun(): void;
+	gen?: number; // Set by `queue()`: one more than the generation of the runner that queued it.
 
 	[ptr: ReverseSortedSetPointer]: QueueRunner;
 }
 
 let sortedQueue: ReverseSortedSet<QueueRunner, "prio"> | undefined; // When set, a runQueue is scheduled or currently running.
-let runQueueDepth = 0; // Incremented when a queue event causes another queue event to be added. Reset when queue is empty. Throw when >= 42 to break (infinite) recursion.
+let runningGen = 0; // The generation of the runner that `runQueue` is running, 0 outside of it. Too many generations means runaway recursion.
 let freezeCount = 0; // While > 0 (see `freeze()`), `runQueue` is paused and updates accumulate.
 let topRedrawScope: Scope | undefined; // The scope that triggered the current redraw. Elements drawn at this scope level may trigger 'create' animations.
 // During a teardown (a scope being cleaned), this holds the element that *survives* that teardown:
@@ -68,12 +69,9 @@ function queue(runner: QueueRunner) {
 	if (!sortedQueue) {
 		sortedQueue = new ReverseSortedSet<QueueRunner, "prio">("prio");
 		queueMicrotask(runQueue);
-	} else if (!(runQueueDepth & 1)) {
-		runQueueDepth++; // Make it uneven
-		if (runQueueDepth > 98) {
-			throw new Error("Too many recursive updates from observes");
-		}
 	}
+	if (runningGen >= 50) throw new Error("Too many recursive updates from observes");
+	runner.gen = runningGen + 1;
 	sortedQueue.add(runner);
 }
 
@@ -117,19 +115,20 @@ export function runQueue(): void {
 	// they would silently register no subscriptions at all and never update
 	// again. Suspend it for the duration of the flush.
 	const wasPeeking = peeking;
+	const wasRunningGen = runningGen;
 	peeking = 0;
 	try {
 		while (sortedQueue) {
 			const runner = sortedQueue.fetchLast();
 			if (!runner) break;
-			if (runQueueDepth & 1) runQueueDepth++; // Make it even
+			runningGen = runner.gen!;
 			runner.queueRun();
 		}
 	} finally {
 		peeking = wasPeeking;
+		runningGen = wasRunningGen;
 	}
 	sortedQueue = undefined;
-	runQueueDepth = 0;
 	time = Date.now() - time;
 	if (time > 9) console.debug(`Aberdeen queue took ${time}ms`);
 }
