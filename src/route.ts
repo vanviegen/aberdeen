@@ -109,6 +109,8 @@ let reconcileNeeded = false;
 let popSeq = 0;
 /** The last route that was actually applied: what a veto restores, and the guard's `from` argument. */
 let approved: Route;
+/** Set while the travel undoing a vetoed browser navigation is under way, so onPopState recognises its landing. */
+let reverting = false;
 /** Resolvers of promises returned by `back()`/`up()`, awaiting the outcome of the travel they scheduled. */
 let travelWaiters: ((ok: boolean) => void)[] = [];
 
@@ -313,6 +315,7 @@ export function go(target: RouteTarget, nav: NavType = "go"): boolean | Promise<
 	const apply = (): true => {
 		// This navigation supersedes any back()/up() travel still under way.
 		cancelTravel();
+		reverting = false;
 		const stack: string[] = historyE.state?.stack || [];
 
 		prevStack = stack.concat(JSON.stringify(A.unproxy(current)));
@@ -503,6 +506,7 @@ export function reset() {
 	guard = null;
 	guardPending = false;
 	reconcileNeeded = false;
+	reverting = false;
 	cancelTravel();
 	const initRoute = getRouteFromBrowser();
 	approved = initRoute;
@@ -525,11 +529,18 @@ function applyBrowserRoute(newRoute: Route): void {
 function revertBrowserRoute(newRoute: Route): void {
 	const delta = approved.depth - newRoute.depth;
 	log('guard vetoed popstate, reverting', delta);
-	if (delta) historyE.go(delta);
+	if (delta) {
+		reverting = true;
+		historyE.go(delta);
+	}
 	// A same-depth landing (an entry created outside the router) can't be
 	// travelled away from; rewrite it back to the approved route instead.
-	else historyE.replaceState({state: approved.state, stack: prevStack}, "", getUrl(approved));
+	else writeApproved();
 	flushTravelWaiters(false);
+}
+
+function writeApproved(): void {
+	historyE.replaceState({state: approved.state, stack: prevStack}, "", getUrl(approved));
 }
 
 // Handle browser history back and forward
@@ -539,6 +550,12 @@ function onPopState() {
 	// supersedes that travel: its relative delta no longer means anything.
 	if (pendingGoOffset) cancelTravel();
 	const newRoute = getRouteFromBrowser();
+	if (reverting) {
+		reverting = false;
+		// Back on our entry after undoing a veto: it gets the approved route,
+		// including in-place changes made while we were away from it.
+		if (newRoute.depth === approved.depth) return writeApproved();
+	}
 
 	// If the stack length changes, and at least the top-most shared entry is the same,
 	// we'll interpret this as a "back" or "forward" navigation.
@@ -559,8 +576,8 @@ function onPopState() {
 		return;
 	}
 
-	// Landing where we already are (e.g. our own veto-revert) or on a same-page
-	// change (e.g. a #fragment jump) passes checkGuard without consulting.
+	// Landing on a same-page change (e.g. a #fragment jump) passes checkGuard
+	// without consulting.
 	const verdict = checkGuard(newRoute);
 	if (verdict === true) return applyBrowserRoute(newRoute);
 	if (verdict === false) return revertBrowserRoute(newRoute);
@@ -586,9 +603,9 @@ leakScope(() => {
 
 	// Do a replaceState based on changes to A.proxy
 	A(() => {
-		// First normalize `route`
-		const stack = historyE.state?.stack || [];
-		const newRoute = toCanonRoute(current, A.unproxy(current).nav, stack.length + 1);
+		// First normalize `route`. A direct mutation changes the route in place,
+		// never the history entry, so it keeps the approved depth.
+		const newRoute = toCanonRoute(current, A.unproxy(current).nav, approved.depth);
 		// A direct mutation that lands on a different page gets its own nav type.
 		// Routes that arrived through go()/back()/popstate are already `approved`
 		// here, and same-page tweaks don't count, so both keep their nav.
@@ -617,6 +634,10 @@ leakScope(() => {
 			return;
 		}
 		approved = newRoute;
+		// The browser isn't on our entry (a popstate verdict or its undo is
+		// under way); a veto's landing writes it once it's back.
+		const stack = historyE.state?.stack || [];
+		if (stack.length + 1 !== approved.depth) return;
 
 		// Then replace the current browser state if something actually changed
 		const state = {state: newRoute.state, stack};

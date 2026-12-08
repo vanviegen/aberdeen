@@ -130,7 +130,7 @@ test('route.go() route.back finds matching history entry', async () => {
     
     // route.go route.back to page1 (this is asynchronous via history.go)
     route.back('/page1');
-    await passTime();
+    await passTime(1);
     
     expect(route.current.path).toEqual('/page1');
     expect(route.current.nav).toEqual('back');
@@ -570,6 +570,28 @@ test('setGuard: a vetoed browser back is undone, restoring the entry we were on'
     expect(route.current.path).toEqual('/page1');
 });
 
+test('setGuard: an in-place change while a vetoed back is being undone stays in place', async () => {
+    route.go('/dialog');
+    await passTime(1);
+    const seen: Array<{to: number, from: number}> = [];
+    route.setGuard((to, from) => { seen.push({to: to.depth, from: from.depth}); return to.depth >= from.depth; });
+
+    history.back();
+    await passTime(1); // the back has landed; the travel undoing it has not
+    expect(location.pathname).toEqual('/');
+
+    route.current.path = '/dialog/step2';
+    A.runQueue();
+    expect(route.current.path).toEqual('/dialog/step2');
+    expect(location.pathname).toEqual('/'); // the entry underneath isn't ours to write
+
+    await passTime(10);
+    expect(location.pathname).toEqual('/dialog/step2');
+    expect(route.current.path).toEqual('/dialog/step2');
+    expect(route.current.depth).toEqual(2);
+    expect(seen).toEqual([{to: 1, from: 2}, {to: 2, from: 2}]);
+});
+
 test('setGuard: a vetoed multi-entry jump travels the exact distance back', async () => {
     route.go('/page1');
     await passTime(1);
@@ -697,6 +719,32 @@ test('setGuard: an async popstate veto reverts once the verdict settles', async 
     expect(route.current.path).toEqual('/page2');
     expect(location.pathname).toEqual('/page2');
     expect(route.current.depth).toEqual(3);
+});
+
+test('setGuard: a same-page tweak while a popstate verdict is pending is kept on our entry', async () => {
+    route.go('/page1');
+    await passTime(1);
+    route.go('/page2');
+    await passTime(1);
+
+    let resolveVerdict: (ok: boolean) => void;
+    route.setGuard(() => new Promise((resolve) => { resolveVerdict = resolve; }));
+
+    history.back();
+    await passTime(10);
+    route.current.state.x = 1;
+    A.runQueue();
+    expect(location.pathname).toEqual('/page1'); // the entry underneath isn't ours to write
+
+    resolveVerdict!(false);
+    await passTime(10);
+    expect(location.pathname).toEqual('/page2');
+    expect(history.state.state).toEqual({x: 1});
+
+    route.setGuard(null);
+    history.back();
+    await passTime(10);
+    expect(route.current.path).toEqual('/page1');
 });
 
 test('setGuard: a browser navigation supersedes a pending verdict, which is then re-examined', async () => {

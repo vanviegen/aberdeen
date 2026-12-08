@@ -1,5 +1,10 @@
 # Changelog
 
+### 1.23.4 (2026-12-08)
+
+**Fixed:**
+- Changing `route.current` in place (say `path`) while the router is undoing a browser back that a guard refused is no longer itself seen as a back navigation. Before, the guard refused it, and an observer that kept writing the path could loop until "Too many recursive updates from observes". The change now applies right away and goes into the address bar once the browser is back on the entry.
+
 ### 1.23.3 (2026-11-30)
 
 **Fixed:**

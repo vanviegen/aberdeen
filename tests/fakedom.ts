@@ -433,15 +433,14 @@ class FakeHistory {
     }
     
     go(delta: number): void {
-        const newIndex = this._index + delta;
-        if (newIndex >= 0 && newIndex < this._entries.length) {
-            this._index = newIndex;
-            const entry = this._entries[this._index];
-            this._state = entry.state;
-            location.href = entry.url;
-            
-            // Trigger popstate event asynchronously
-            setTimeout(() => {
+        // Like real browsers, the traversal lands asynchronously (a millisecond later), announced by a popstate.
+        setTimeout(() => {
+            const newIndex = this._index + delta;
+            if (newIndex >= 0 && newIndex < this._entries.length) {
+                this._index = newIndex;
+                const entry = this._entries[this._index];
+                this._state = entry.state;
+                location.href = entry.url;
                 const event = {
                     type: 'popstate',
                     state: this._state,
@@ -450,8 +449,8 @@ class FakeHistory {
                     stopPropagation: () => {}
                 };
                 window.dispatchEvent(event);
-            }, 0);
-        }
+            }
+        }, 1);
     }
     
     back(): void {
