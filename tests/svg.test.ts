@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { passTime } from "./helpers";
 import A from "../src/aberdeen";
 
 test('creates regular HTML elements with HTML namespace', () => {
@@ -128,4 +129,20 @@ test('returns back to HTML namespace after SVG', () => {
 	expect(svg.namespaceURI).toBe('http://www.w3.org/2000/svg');
 	expect(circle.namespaceURI).toBe('http://www.w3.org/2000/svg');
 	expect(secondDiv.namespaceURI).toBe('http://www.w3.org/1999/xhtml');
+});
+
+test('items added to an A.onEach within SVG are SVG elements', async () => {
+	const points = A.proxy([1]);
+	A('svg', () => {
+		A.onEach(points, () => {
+			A('circle');
+		});
+	});
+
+	points.push(2);
+	await passTime();
+
+	const circles = (document.body.firstChild as Element).childNodes as any as Element[];
+	expect(circles.length).toBe(2);
+	expect(circles[1].namespaceURI).toBe('http://www.w3.org/2000/svg');
 });

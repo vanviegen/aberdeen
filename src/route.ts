@@ -286,7 +286,7 @@ function targetToPartial(target: RouteTarget, undefinedOnExternal: boolean=false
 /**
 * Navigate to a new URL by pushing a new history entry.
 * 
-* Note that this happens synchronously, immediately updating `route` and processing any reactive updates based on that.
+* Note that this happens synchronously, immediately updating `route` and processing any reactive updates based on that. Only when called while a scope is rendering, these updates are processed right after it is done (see `A.runQueue`).
 * 
 * @param target A subset of the {@link Route} properties to navigate to. If neither `p` nor `path` is given, the current path is used. For other properties, an empty/default value is assumed if not given. For convenience:
 * - You may pass a string instead of an object, which is interpreted as the `path`.

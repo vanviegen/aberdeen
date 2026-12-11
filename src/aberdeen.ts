@@ -85,9 +85,13 @@ function queue(runner: QueueRunner) {
  * This can be useful in specific scenarios where you need the DOM to be updated
  * synchronously.
  *
- * This function is re-entrant, meaning it is safe to call `runQueue` from within
- * a function that is itself being executed as part of an update cycle triggered
- * by a previous (or the same) `runQueue` call.
+ * The call is ignored while a scope is rendering, meaning from within a function given
+ * to {@link A}, {@link derive}, {@link onEach} and the like: the updates could re-render
+ * or remove the very scope that is still running. They are processed right after it is
+ * done, as they normally are.
+ *
+ * Other than that it can be called from anywhere, including from a {@link clean}
+ * function that is run as part of an update cycle.
  *
  * @example
  * ```typescript
@@ -108,6 +112,9 @@ function queue(runner: QueueRunner) {
  */
 export function runQueue(): void {
 	if (freezeCount) return; // Paused by `freeze()`; updates stay queued until thawed.
+	// A scope is rendering, which a flush could re-render or remove under its feet. The
+	// updates follow once it is done: its render is part of a flush, or one is scheduled.
+	if (currentScope !== ROOT_SCOPE) return;
 	let time = Date.now();
 	// Whoever triggered this flush may be inside a `peek()` — for instance
 	// `route.go()`, which runs the queue synchronously. That has nothing to do
@@ -156,7 +163,11 @@ export function freeze(): () => void {
 	return () => {
 		if (released) return;
 		released = true;
-		if (!--freezeCount) runQueue();
+		if (--freezeCount) return;
+		// While a scope is rendering `runQueue` does nothing, and no flush is scheduled to
+		// follow either: the one `queue` asked for found the queue frozen.
+		if (currentScope === ROOT_SCOPE) runQueue();
+		else queueMicrotask(runQueue);
 	};
 }
 
@@ -685,6 +696,8 @@ class SetArgScope extends ChainedScope {
 class OnEachScope extends Scope {
 	// biome-ignore lint/correctness/noInvalidUseBeforeDeclaration: circular, as currentScope is initialized with a Scope
 	parentElement: Element = currentScope.el;
+	// biome-ignore lint/correctness/noInvalidUseBeforeDeclaration: as above
+	svg: boolean = currentScope.svg;
 	prevSibling: Node | Scope | undefined;
 
 	/** The data structure we are iterating */
@@ -813,9 +826,7 @@ class OnEachItemScope extends ContentScope {
 	) {
 		super();
 		this.el = parent.parentElement;
-		
-		// Inherit SVG namespace state from current scope
-		this.svg = currentScope.svg;
+		this.svg = parent.svg;
 
 		this.parent.byIndex.set(this.itemIndex, this);
 
@@ -870,9 +881,6 @@ class OnEachItemScope extends ContentScope {
 	}
 
 	queueRun() {
-		/* c8 ignore next */
-		if (currentScope !== ROOT_SCOPE) internalError(4);
-
 		if (!this.fetchHasChanges()) return;
 		this.fullRedraw();
 	}

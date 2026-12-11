@@ -1,5 +1,13 @@
 # Changelog
 
+### 1.24.0 (2026-12-11)
+
+**Enhancements:**
+- `runQueue()` is now ignored while a scope is rendering, as is the flush that `route.go()` does: the updates are processed right after, as they normally are. Before, the updates could re-render or remove the very scope that was still running, which then drew the rest of its content into (or next to) the new rendering, and a pending `onEach` item update threw "Aberdeen internal error 4" and was lost. Navigating or redirecting from a render function is now safe. Code that relied on the DOM being up to date right after such a call from within a render function needs to move that part out of it.
+
+**Fixed:**
+- Items added to an `onEach` inside an `svg` after its first render are now SVG elements, instead of HTML ones that don't show.
+
 ### 1.23.4 (2026-12-08)
 
 **Fixed:**

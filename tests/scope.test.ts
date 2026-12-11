@@ -346,3 +346,57 @@ test('calls render functions without a `this`', async () => {
   A.onEach([1], f, f);
   expect(thises).toStrictEqual([undefined, undefined, undefined, undefined]);
 });
+
+test('runQueue() is ignored while a scope is rendering', async () => {
+  // A flush from a render function (route.go() as a redirect, say) could
+  // re-render the scopes that are still running: here the router, which would
+  // then draw its footer twice.
+  const page = A.proxy('a');
+  const items = A.proxy([{n: 1}]);
+  const cleaned: string[] = [];
+  A('ul', () => {
+    A.onEach(items, (item) => {
+      A('li#' + item.n);
+    });
+  });
+  A(() => {
+    const name = page.value;
+    A('main', () => {
+      A('h1#' + name);
+      if (name === 'a' || name === 'c') {
+        page.value = name === 'a' ? 'b' : 'd';
+        items[0].n++;
+        A.runQueue();
+        A.clean(() => cleaned.push(name));
+      }
+    });
+    A('footer');
+  });
+  // On the initial render...
+  assertBody(`ul{li{"1"}} main{h1{"a"}} footer`);
+  await passTime();
+  assertBody(`ul{li{"2"}} main{h1{"b"}} footer`);
+  expect(cleaned).toEqual(['a']);
+
+  // ...and when the scope is re-run as part of a flush.
+  page.value = 'c';
+  await passTime();
+  assertBody(`ul{li{"3"}} main{h1{"d"}} footer`);
+  expect(cleaned).toEqual(['a', 'c']);
+});
+
+test('thawing while a scope is rendering processes the updates afterwards', async () => {
+  const data = A.proxy('before');
+  A('p', () => {
+    A('#' + data.value);
+  });
+  const thaw = A.freeze();
+  data.value = 'after';
+  await passTime();
+  assertBody(`p{"before"}`);
+
+  A('div', thaw);
+  assertBody(`p{"before"} div`);
+  await passTime();
+  assertBody(`p{"after"} div`);
+});
